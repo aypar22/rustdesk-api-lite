@@ -286,7 +286,7 @@ func (s *Server) finishInvite(w http.ResponseWriter, r *http.Request, sess *stor
 // cLogChanges lists the log of changes.
 func (s *Server) cLogChanges(c *consoleCtx) {
 	limit, offset := page(c.r)
-	rows, total, err := s.st.Changes(limit, offset)
+	rows, total, err := s.st.Changes(limit, offset, c.r.URL.Query().Get("q"))
 	if c.err(err) {
 		return
 	}

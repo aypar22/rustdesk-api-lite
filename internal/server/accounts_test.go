@@ -40,7 +40,7 @@ func secretOf(t *testing.T, link string) string {
 }
 
 func (h *harness) actions() []string {
-	rows, _, _ := h.st.Changes(100, 0)
+	rows, _, _ := h.st.Changes(100, 0, "")
 	out := []string{}
 	for _, r := range rows {
 		out = append(out, r.Actor+" "+r.Action+" "+r.Target)
@@ -510,7 +510,7 @@ func TestLogOfChanges(t *testing.T) {
 	if n := h.st.PruneLogs(time.Now().Unix() + 10); n == 0 {
 		t.Fatal("pruning must take the log of changes along")
 	}
-	if _, total, _ := h.st.Changes(10, 0); total != 0 {
+	if _, total, _ := h.st.Changes(10, 0, ""); total != 0 {
 		t.Fatalf("after pruning: %d entries", total)
 	}
 }

@@ -111,7 +111,7 @@ func TestLejianwen(t *testing.T) {
 	if d, err := st.Device("100"); err != nil || d.Hostname != "mac" || d.User != "ada" || d.LastSeen != 1790000000 {
 		t.Fatalf("device: %+v %v", d, err)
 	}
-	rows, total, _ := st.ConnAudits(10, 0)
+	rows, total, _ := st.ConnAudits(10, 0, "")
 	if total != 1 || rows[0].PeerID != "555" || rows[0].EndedAt != 1790000100 || rows[0].StartedAt == 0 {
 		t.Fatalf("audit: %+v total %d", rows, total)
 	}

@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"strings"
 )
 
 // SetABPassword sets the default password of a shared address book.
@@ -89,12 +90,41 @@ func (s *Store) AddLoginLog(l *LoginLog) {
 		l.UserID, l.Username, l.Kind, l.Method, l.DeviceID, l.DeviceName, l.IP, l.OK, now())
 }
 
-// LoginLogs returns recent sign-ins (userID 0 = everyone) plus the total count.
-func (s *Store) LoginLogs(userID int64, limit, offset int) ([]*LoginLog, int, error) {
+// logSearch builds the WHERE clause of a search through the given columns, with its
+// arguments. An empty q matches every row. Ids are shown in groups of three digits,
+// so a number typed with spaces is searched for without them.
+func logSearch(q string, cols ...string) (string, []any) {
+	q = strings.TrimSpace(q)
+	if q == "" {
+		return "", nil
+	}
+	if bare := strings.ReplaceAll(q, " ", ""); strings.Trim(bare, "0123456789") == "" {
+		q = bare
+	}
+	q = "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
+	parts := make([]string, len(cols))
+	args := make([]any, len(cols))
+	for i, c := range cols {
+		parts[i], args[i] = c+` LIKE ? ESCAPE '\'`, q
+	}
+	return " WHERE (" + strings.Join(parts, " OR ") + ")", args
+}
+
+// LoginLogs returns recent sign-ins (userID 0 = everyone) that match q ("" matches all) plus their total count.
+func (s *Store) LoginLogs(userID int64, limit, offset int, q string) ([]*LoginLog, int, error) {
+	where, args := logSearch(q, "username", "device_id", "device_name", "ip", "method")
+	if userID != 0 {
+		if where == "" {
+			where = " WHERE user_id = ?"
+		} else {
+			where += " AND user_id = ?"
+		}
+		args = append(args, userID)
+	}
 	var total int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM login_log WHERE (? = 0 OR user_id = ?)", userID, userID).Scan(&total)
-	rows, err := s.db.Query(`SELECT rowid_, user_id, username, kind, method, device_id, device_name, ip, ok, at FROM login_log
-		WHERE (? = 0 OR user_id = ?) ORDER BY rowid_ DESC LIMIT ? OFFSET ?`, userID, userID, limit, offset)
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM login_log"+where, args...).Scan(&total)
+	rows, err := s.db.Query(`SELECT rowid_, user_id, username, kind, method, device_id, device_name, ip, ok, at FROM login_log`+where+`
+		ORDER BY rowid_ DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -126,12 +156,13 @@ func (s *Store) AddAlarm(deviceID string, typ int, info string) error {
 	return err
 }
 
-// Alarms returns recent security events plus the total count.
-func (s *Store) Alarms(limit, offset int) ([]*Alarm, int, error) {
+// Alarms returns recent security events that match q ("" matches all) plus their total count.
+func (s *Store) Alarms(limit, offset int, q string) ([]*Alarm, int, error) {
+	where, args := logSearch(q, "a.device_id", "d.hostname", "a.info")
 	var total int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM alarms").Scan(&total)
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM alarms a LEFT JOIN devices d ON d.id = a.device_id"+where, args...).Scan(&total)
 	rows, err := s.db.Query(`SELECT a.rowid_, a.device_id, COALESCE(d.hostname, ''), a.typ, a.info, a.at
-		FROM alarms a LEFT JOIN devices d ON d.id = a.device_id ORDER BY a.rowid_ DESC LIMIT ? OFFSET ?`, limit, offset)
+		FROM alarms a LEFT JOIN devices d ON d.id = a.device_id`+where+` ORDER BY a.rowid_ DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}

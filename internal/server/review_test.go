@@ -270,7 +270,7 @@ func TestSessionLogAfterARestartOfTheDevice(t *testing.T) {
 	// No "close" arrives (crash); the next process reuses the number.
 	conn("c", map[string]any{"action": "new", "ip": "203.0.113.8"})
 	conn("d", map[string]any{"peer": []string{"222", "second"}, "type": 0, "session_id": 22})
-	rows, total, _ := h.st.ConnAudits(10, 0)
+	rows, total, _ := h.st.ConnAudits(10, 0, "")
 	if total != 2 {
 		t.Fatalf("two sessions must stay two rows, got %d", total)
 	}

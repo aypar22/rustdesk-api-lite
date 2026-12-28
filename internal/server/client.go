@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strconv"
@@ -137,15 +138,36 @@ func (s *Server) authBody(r *http.Request, u *store.User, id, uuid string, dev d
 
 // ---- sign-in ----
 
+// The RustDesk app has its own logos for these names.
+var appLogos = []string{"github", "gitlab", "google", "apple", "okta", "facebook", "azure", "auth0", "microsoft"}
+
+// providerIcon returns the logo (an SVG document) the app should show for a provider it has
+// none for: the console's own, found by the name or, for "google-2", by what stands before the dash.
+func (s *Server) providerIcon(name string) string {
+	if s.cfg.Web == nil || slices.Contains(appLogos, name) {
+		return ""
+	}
+	kind, _, _ := strings.Cut(name, "-")
+	if kind == "microsoft" {
+		kind = "azure"
+	}
+	svg, err := fs.ReadFile(s.cfg.Web, "logos/"+kind+".svg")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(svg))
+}
+
 func (s *Server) handleLoginOptions(w http.ResponseWriter, r *http.Request) {
 	out := []string{}
 	if ps, err := s.st.OIDCProviders(); err == nil && len(ps) > 0 {
 		type op struct {
 			Name string `json:"name"`
+			Icon string `json:"icon,omitempty"`
 		}
 		list := []op{}
 		for _, p := range ps {
-			list = append(list, op{p.Name})
+			list = append(list, op{p.Name, s.providerIcon(p.Name)})
 		}
 		raw, _ := json.Marshal(list)
 		out = append(out, "common-oidc/"+string(raw))

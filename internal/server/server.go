@@ -111,6 +111,9 @@ const (
 	keyHbbrCmd = "hbbr_cmd_addr"
 	// keyOnlineLookup set to "0" stops the console from asking ID servers which devices are online.
 	keyOnlineLookup = "online_lookup"
+	// keyWebClient is the address of a RustDesk web client, with {id}, {server} and {key} in it.
+	// Set, the console offers to open a device in the browser. This server ships no web client.
+	keyWebClient = "web_client"
 )
 
 // publicURL is the externally visible base URL, without a trailing slash.

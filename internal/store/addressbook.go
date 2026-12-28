@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Share rules, as understood by the RustDesk client.
@@ -258,7 +259,17 @@ func putPeer(x execer, guid string, p Peer, merge bool) error {
 func (s *Store) PutPeer(guid string, p Peer) error { return putPeer(s.db, guid, p, false) }
 
 // PatchPeer merges the given fields into an existing peer.
-func (s *Store) PatchPeer(guid string, fields Peer) error { return putPeer(s.db, guid, fields, true) }
+func (s *Store) PatchPeer(guid string, fields Peer) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := putPeer(tx, guid, fields, true); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
 // DeletePeers removes peers by id.
 func (s *Store) DeletePeers(guid string, ids []string) error {
@@ -273,6 +284,117 @@ func (s *Store) DeletePeers(guid string, ids []string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// AddPeers inserts the entries whose id the address book does not hold yet and
+// leaves the others alone. It returns how many were added and which were skipped.
+func (s *Store) AddPeers(guid string, peers []Peer) (added int, skipped []string, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer tx.Rollback()
+	added, skipped, err = addPeers(tx, guid, peers)
+	if err != nil {
+		return 0, nil, err
+	}
+	return added, skipped, tx.Commit()
+}
+
+func addPeers(tx *sql.Tx, guid string, peers []Peer) (added int, skipped []string, err error) {
+	skipped = []string{}
+	for _, p := range peers {
+		id := strings.TrimSpace(PeerID(p))
+		if id == "" {
+			return 0, nil, errors.New("peer id is required")
+		}
+		var n int
+		if err := tx.QueryRow("SELECT COUNT(*) FROM ab_peers WHERE ab_guid = ? AND id = ?", guid, id).Scan(&n); err != nil {
+			return 0, nil, err
+		}
+		if n > 0 {
+			skipped = append(skipped, id)
+			continue
+		}
+		p["id"] = id
+		if err := putPeer(tx, guid, p, false); err != nil {
+			return 0, nil, err
+		}
+		added++
+	}
+	return added, skipped, nil
+}
+
+// TransferPeers copies or moves entries to another address book in one step.
+// An entry the target already holds stays where it is and is reported as
+// skipped. Tags the target does not have are left out.
+//
+// A copy never carries a saved password. A move carries the one the app can use
+// in the target: the hash between personal books, the password between shared
+// ones, and only while both books belong to the same person.
+func (s *Store) TransferPeers(from, to *AddressBook, ids []string, move bool) (done int, skipped []string, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer tx.Rollback()
+	known := map[any]bool{}
+	rows, err := tx.Query("SELECT name FROM ab_tags WHERE ab_guid = ?", to.GUID)
+	if err != nil {
+		return 0, nil, err
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return 0, nil, err
+		}
+		known[name] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, nil, err
+	}
+	skipped = []string{}
+	keep := move && from.OwnerID == to.OwnerID && from.Personal == to.Personal
+	for _, id := range ids {
+		var raw string
+		err := tx.QueryRow("SELECT data FROM ab_peers WHERE ab_guid = ? AND id = ?", from.GUID, id).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // removed in the meantime
+		}
+		if err != nil {
+			return 0, nil, err
+		}
+		p := Peer{}
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			return 0, nil, err
+		}
+		p["id"] = id
+		if !keep {
+			delete(p, "hash")
+			delete(p, "password")
+		}
+		tags := []any{}
+		for _, t := range textTags(p["tags"]) {
+			if known[t] {
+				tags = append(tags, t)
+			}
+		}
+		p["tags"] = tags
+		n, skip, err := addPeers(tx, to.GUID, []Peer{p})
+		if err != nil {
+			return 0, nil, err
+		}
+		done += n
+		skipped = append(skipped, skip...)
+		if move && n == 1 {
+			if _, err := tx.Exec("DELETE FROM ab_peers WHERE ab_guid = ? AND id = ?", from.GUID, id); err != nil {
+				return 0, nil, err
+			}
+		}
+	}
+	return done, skipped, tx.Commit()
 }
 
 // ReplaceAB swaps the whole content of an address book (legacy sync, import).

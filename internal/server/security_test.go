@@ -138,7 +138,7 @@ func TestSessionNoteBelongsToItsOpener(t *testing.T) {
 		code, _, _ := h.call("PUT", "/api/audit", tok, map[string]string{"guid": "1", "note": text})
 		return code
 	}
-	stored := func() string { rows, _, _ := h.st.ConnAudits(5, 0); return rows[0].Note }
+	stored := func() string { rows, _, _ := h.st.ConnAudits(5, 0, ""); return rows[0].Note }
 	// Record numbers are easy to guess; knowing one must not be enough.
 	if code := note(bob, "bob was here"); code != 403 || stored() != "" {
 		t.Fatalf("someone else's session: %d, note %q", code, stored())

@@ -308,14 +308,14 @@ func TestDeviceReports(t *testing.T) {
 	h.call("POST", "/api/audit/conn", "", map[string]any{"id": "777", "uuid": "u1", "conn_id": 5, "action": "close", "nonce": "n3"})
 	h.call("POST", "/api/audit/conn", "", map[string]any{"id": "999", "uuid": "zz", "conn_id": 1, "action": "new", "nonce": "n4"})    // unknown device
 	h.call("POST", "/api/audit/conn", "", map[string]any{"id": "777", "uuid": "other", "conn_id": 2, "action": "new", "nonce": "n5"}) // wrong uuid
-	rows, total, _ := h.st.ConnAudits(10, 0)
+	rows, total, _ := h.st.ConnAudits(10, 0, "")
 	if total != 1 || rows[0].PeerID != "123" || rows[0].PeerName != "ada" || rows[0].IP != "10.0.0.9" || rows[0].EndedAt == 0 || rows[0].SessionID != "14172034923488123456" {
 		t.Fatalf("audit: total %d %+v", total, rows)
 	}
 	for i := 0; i < 2; i++ { // the second one is a retry
 		h.call("POST", "/api/audit/file", "", map[string]any{"id": "777", "uuid": "u1", "peer_id": "123", "type": 1, "path": "/tmp", "is_file": false, "info": "{}", "nonce": "f1"})
 	}
-	if _, n, _ := h.st.FileAudits(10, 0); n != 1 {
+	if _, n, _ := h.st.FileAudits(10, 0, ""); n != 1 {
 		t.Fatalf("file audit must be recorded once, got %d", n)
 	}
 }
@@ -397,7 +397,7 @@ func TestNotesAlarmsKicksAndOptions(t *testing.T) {
 	if code, raw, _ := h.call("PUT", "/api/audit", tok, map[string]string{"guid": guid, "note": "fixed the printer"}); code != 200 || raw != "" {
 		t.Fatalf("note: %d %q", code, raw)
 	}
-	if rows, _, _ := h.st.ConnAudits(5, 0); rows[0].Note != "fixed the printer" {
+	if rows, _, _ := h.st.ConnAudits(5, 0, ""); rows[0].Note != "fixed the printer" {
 		t.Fatalf("note not stored: %+v", rows[0])
 	}
 	if _, raw, v := h.call("GET", "/api/audit/conn/active?id=777&session_id=1", tok, nil); v != "" {
@@ -408,7 +408,7 @@ func TestNotesAlarmsKicksAndOptions(t *testing.T) {
 	if code, raw, _ := h.call("POST", "/api/audit/alarm", "", map[string]any{"id": "777", "uuid": "u1", "typ": 1, "info": "{}", "nonce": "al1"}); code != 200 || raw != "" {
 		t.Fatalf("alarm: %d %q", code, raw)
 	}
-	if _, n, _ := h.st.Alarms(5, 0); n != 1 {
+	if _, n, _ := h.st.Alarms(5, 0, ""); n != 1 {
 		t.Fatal("alarm not stored")
 	}
 

@@ -18,6 +18,9 @@ import (
 // ErrNotFound is returned when a row does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrExists is returned when something new has a name that is taken.
+var ErrExists = errors.New("already exists")
+
 // Store wraps the database handle.
 type Store struct {
 	db *sql.DB
@@ -27,7 +30,8 @@ type Store struct {
 
 // Open opens (and migrates) the database at path.
 func Open(path string) (*Store, error) {
-	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	// Transactions take the write lock at once: what one reads is still true when it writes.
+	dsn := "file:" + path + "?_txlock=immediate&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err

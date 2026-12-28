@@ -33,7 +33,7 @@ The script exits non-zero on failure and ends with lines to parse:
 
 ```
 status=installed            # or upgraded, uninstalled, failed
-version=v0.2.2
+version=v0.3.0
 url=http://127.0.0.1:21114
 health=http://127.0.0.1:21114/healthz
 service=rustdesk-api-lite
@@ -99,8 +99,13 @@ the link to the user, who chooses the password; you never see one.
 - `make test` runs `go vet` and the tests; `make linux` and `make release`
   build static binaries. Go only, no C toolchain.
 - The console is plain HTML, CSS and JavaScript in `web/`, embedded in the
-  binary. There is no build step and no dependency to install. English text
-  in `web/app.js` is the translation key; add the Turkish text to the `TR` map.
+  binary. There is no build step and no dependency to install. `ui.js` holds
+  the building blocks (elements, menus, dialogs), `list.js` tables, selection
+  and dragging, `core.js` what the pages share, `app.js` the frame and the
+  sign-in pages; every page has a file of its own, and `providers.js`
+  holds the sign-in providers (a new one needs its logo in `web/logos/`). English text is the
+  translation key; add the Turkish text to the `TR` map in `web/tr.js`
+  (`go test .` finds missing and unused ones).
 - `docs/client-api-contract.md` is what the RustDesk app expects on the wire.
   Responses to the app are strict: address-book changes and audit reports
   answer 200 with an empty body, and nothing may answer 5xx.

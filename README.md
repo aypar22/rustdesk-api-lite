@@ -38,13 +38,19 @@ An independent project, not affiliated with or endorsed by RustDesk
 
 - One search over every address book you can read and over the devices
   (`/` or Ctrl/Cmd+K from any page)
-- Filters for online and offline, sorting, tiles or a list with columns
+- A click selects a row (Shift and Ctrl/Cmd select several) and shows what can
+  be done with the selection; a right click opens the same as a menu
+- Drag entries or devices onto an address book, a tag or a group to move,
+  copy, tag or file them; changes like these can be undone
+- Filters for online and offline, tiles or a list, sorted by any column; the
+  keyboard does it all too (arrows, Space, Enter, Delete, Ctrl/Cmd+A)
 - Online state for every entry, asked from the entry's own ID server, also
   for entries on other servers
 - Connect in the RustDesk app with a double-click; the menu also opens file
-  transfer, camera, terminal, TCP tunnel, RDP or a session through the relay
-- Batch work: select entries or devices to tag, copy, add to a book, remove
-  or forget them; export a book as CSV
+  transfer, camera, terminal, TCP tunnel, RDP or a session through the relay.
+  Optionally also [in the browser](#connecting-from-a-browser)
+- A side pane with the details of the selected row; address books, devices,
+  users and logs export as CSV
 - English and Turkish, light and dark, usable on a phone; both side panels
   fold away; date format and time zone are your choice
 
@@ -52,9 +58,9 @@ An independent project, not affiliated with or endorsed by RustDesk
 
 - Devices with host name, OS, version, owner, group and live sessions; end a
   session, set owner and group, push client options to every device
-- Logs: who connected to which device and when (with the note written at the
-  end of a session), file transfers, sign-ins and the security alarms devices
-  report
+- Logs you can search: who connected to which device and when (with the note
+  written at the end of a session), file transfers, sign-ins and the security
+  alarms devices report
 - Users, groups, signed-in apps and browsers, API tokens for scripts
 - Invite links: a new person chooses their own password, or links their
   sign-in provider, through a one-time link; nobody else ever knows a
@@ -81,9 +87,9 @@ deployment (`rustdesk --deploy`, needs the rendezvous server's cooperation).
 | | |
 |---|---|
 | ![Search results from two address books with the connect menu open](docs/img/search.png) | ![The device list](docs/img/devices.png) |
-| One search over every address book. The menu opens the device in the RustDesk app. | Devices that report to the server. |
+| One search over every address book. A right click shows everything a row can do. | Drag devices onto an address book or a group. |
 | ![A shared address book in the dark theme](docs/img/dark.png) | <img src="docs/img/phone.png" alt="The address book on a phone" width="250"> |
-| Dark, with the side panel folded to a rail. | On a phone. |
+| Dark, with the details of the selected entry. | On a phone. |
 
 ## Install
 
@@ -118,7 +124,7 @@ curl -fsSL https://raw.githubusercontent.com/onatakduman/rustdesk-api-lite/main/
 
 ```
 status=installed
-version=v0.2.2
+version=v0.3.0
 url=http://127.0.0.1:21114
 health=http://127.0.0.1:21114/healthz
 service=rustdesk-api-lite
@@ -128,7 +134,7 @@ admin_password=…
 ```
 
 `status` is `installed`, `upgraded`, `uninstalled` or `failed`, and the exit
-code is non-zero on failure. `RDL_VERSION=v0.2.2` pins a release and
+code is non-zero on failure. `RDL_VERSION=v0.3.0` pins a release and
 `RDL_LISTEN` moves the port. [AGENTS.md](AGENTS.md) has the whole procedure
 for an agent, from picking the method to handing over the client configuration.
 
@@ -143,14 +149,14 @@ docker logs rustdesk-api-lite 2>&1 | grep 'First start'     # the admin password
 
 Every release is published as an image for x86-64 and ARM64, here on GitHub's
 registry and on Docker Hub as `iamonat/rustdesk-api-lite`. `latest` is the
-newest release; a tag such as `:v0.2.2` pins one. To upgrade, pull the image
+newest release; a tag such as `:v0.3.0` pins one. To upgrade, pull the image
 and create the container again; the data stays in the volume. The `RDL_*`
 settings below work as `-e` options.
 
 To build the image yourself instead:
 
 ```sh
-docker build -t rustdesk-api-lite https://github.com/onatakduman/rustdesk-api-lite.git#v0.2.2
+docker build -t rustdesk-api-lite https://github.com/onatakduman/rustdesk-api-lite.git#v0.3.0
 ```
 
 ### From a release archive
@@ -198,9 +204,11 @@ same for an existing account, which is also how a forgotten password is
 reset. While creating the account you can put it into a group, give it
 address books and set the day it ends.
 
-With a provider such as Google you can skip the invitations: under Settings,
-Sign-in providers, let the provider create accounts for new people, limit it
-to your e-mail domains and pick the group they land in.
+With a provider such as Google you can skip the invitations. Under Settings,
+Sign-in providers, pick the provider by its logo: the form gives you the
+redirect address, links to the page where you create the client and takes the
+client ID and secret you got there. Then let it create accounts for new
+people, limit it to your e-mail domains and pick the group they land in.
 
 Mailing the links is optional (Settings, Outgoing e-mail). The server has to
 know its public address for the links (Settings, Server, or
@@ -237,6 +245,48 @@ rustdesk.example.com {
 Cloudflare's proxy carries web traffic only. `hbbs` and `hbbr` need their own
 ports reachable directly, so behind Cloudflare the API gets a host name of
 its own.
+
+### Connecting from a browser
+
+The menu of a device can offer "Connect in the browser" next to the RustDesk
+app. This server does not contain a web client; it only builds the link to
+one. Turn it on under Settings, Server, Web client by entering the address of
+a web client, with `{id}`, `{server}` and `{key}` where the device's values
+go. RustDesk's own is
+
+```
+https://rustdesk.com/web/#/{id}@{server}?key={key}
+```
+
+A browser reaches `hbbs` and `hbbr` through WebSockets on port 443, so the ID
+server's host name needs a certificate and two more paths. With Caddy:
+
+```
+rustdesk.example.com {
+    header Strict-Transport-Security "max-age=31536000"
+    handle /ws/id {
+        reverse_proxy 127.0.0.1:21118 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+    handle /ws/relay {
+        reverse_proxy 127.0.0.1:21119 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+    handle {
+        reverse_proxy 127.0.0.1:21114
+    }
+}
+```
+
+Let only the proxy reach ports 21118 and 21119 (firewall): `hbbs` believes
+the address in `X-Real-IP`.
+
+Before you turn it on: the password of the device is typed into the web
+client's page, so whoever runs that page has to be trusted with it. The link
+carries the device's ID, the server and its public key, never a password.
+Entries on RustDesk's public servers have no such link.
 
 ### Options
 
@@ -391,7 +441,7 @@ The console is plain HTML, CSS and JavaScript in `web/`, embedded into the
 binary. There is no build step.
 
 Releases follow [semantic versioning](https://semver.org). Pushing a tag such
-as `v0.2.2` builds the archives and publishes the release with the matching
+as `v0.3.0` builds the archives and publishes the release with the matching
 section of [CHANGELOG.md](CHANGELOG.md) as its notes.
 
 ## References
@@ -415,3 +465,7 @@ MIT, see [LICENSE](LICENSE).
 shows the logo (`web/icon.svg`, taken unchanged from the RustDesk project)
 only to say which software it is a companion to; that file is not covered by
 this project's MIT license.
+
+The logos in `web/logos/` are trademarks of their owners as well and stand
+only for signing in with that service. Most of the shapes come from
+[Simple Icons](https://simpleicons.org) (CC0).

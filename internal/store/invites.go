@@ -89,11 +89,12 @@ func (s *Store) AddChange(c *Change) {
 	_, _ = s.db.Exec("INSERT INTO change_log(at, actor, action, target, detail, ip) VALUES(?, ?, ?, ?, ?, ?)", now(), c.Actor, c.Action, c.Target, c.Detail, c.IP)
 }
 
-// Changes returns the most recent changes plus the total count.
-func (s *Store) Changes(limit, offset int) ([]*Change, int, error) {
+// Changes returns the most recent changes that match q ("" matches all) plus their total count.
+func (s *Store) Changes(limit, offset int, q string) ([]*Change, int, error) {
+	where, args := logSearch(q, "actor", "action", "target", "detail", "ip")
 	var total int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM change_log").Scan(&total)
-	rows, err := s.db.Query("SELECT rowid_, at, actor, action, target, detail, ip FROM change_log ORDER BY rowid_ DESC LIMIT ? OFFSET ?", limit, offset)
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM change_log"+where, args...).Scan(&total)
+	rows, err := s.db.Query("SELECT rowid_, at, actor, action, target, detail, ip FROM change_log"+where+" ORDER BY rowid_ DESC LIMIT ? OFFSET ?", append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}

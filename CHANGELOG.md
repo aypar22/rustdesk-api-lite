@@ -1,5 +1,70 @@
 # Changelog
 
+## v0.3.0
+
+The console, gone over page by page: tables, menus, drag and drop.
+
+- Every list works the same way. A click selects a row (Shift for a range,
+  Ctrl/Cmd for single ones) and shows a bar with what can be done; a right
+  click opens a menu with the same. Columns sort, headings stay in sight,
+  the least important columns leave first when space is short, and the
+  keyboard does it all: arrows, Space, Enter, Delete, Ctrl/Cmd+A, Escape
+- Drag and drop: entries onto another address book (move or copy) or onto a
+  tag, devices onto an address book or a group, users onto a group. Moving,
+  copying, tagging, grouping and removing can be undone
+- A side pane shows the details of the selected row
+- Address books: "Add device" offers the servers already in use, so a device
+  on another server needs no `ID@host?key=…` typed by hand; tags have a menu
+  to rename, recolour and delete
+- Devices: filter by group or by devices that are in no address book, add
+  several to a book at once
+- Sessions: filter by apps, browsers and API tokens. The one you are using is
+  marked and asks before it ends
+- Logs: each has its own address, search runs over the whole log on the
+  server, and the menu of a row narrows the log to that device, person or
+  address
+- Settings are split into sections with addresses of their own
+- Every list but the sessions exports what it shows, or the selected rows, as
+  CSV
+- New, off by default: "Connect in the browser" opens a web client you name
+  under Settings, Server. The README shows what the proxy needs
+- The server's address and key no longer fill the top of the side panel: one
+  line at the bottom opens them, and its button copies the client configuration
+- Sign-in providers are added by picking a logo: Google, Microsoft, GitHub,
+  GitLab, Okta, Auth0, Keycloak, authentik, Authelia, or any other OpenID
+  Connect service. The form asks only for what that provider needs, links to
+  the page where the client is created and says who will be able to sign in.
+  An address where no sign-in service answers is refused when it is saved
+- The logos also show on the sign-in and invite pages, in the settings and in
+  the list of users, and the RustDesk app gets the ones it does not have
+- On phones a "More" menu leads to the sessions, the settings and the server
+  details
+- Fixed: adding a device whose ID was already in the address book, or
+  changing an ID to one that was, replaced the other entry without a word.
+  Copying to another address book did the same. Existing entries now stay as
+  they are, and the console says so
+- Fixed: editing an entry sent back all of it as it was when the page was
+  opened, which could undo a password the RustDesk app had saved meanwhile
+- Fixed: when the console and an app changed the same entry at the same
+  moment, one of the changes could get lost. Undo leaves entries alone that
+  somebody has changed since
+- Fixed: signing in as somebody else in the same tab kept the rows selected
+- Fixed: an entry moved to another server under the same ID kept the saved
+  password of the old device
+- Fixed: saving the sharing dialog dropped the shares of disabled users
+- Fixed: search missed IDs typed with spaces and Turkish İ/ı
+- Fixed: an entry on another server was taken for a device here when the
+  number was the same
+- Fixed: a failed action in a menu showed nothing, and messages were hidden
+  behind open dialogs
+- Fixed: long addresses gave dialogs a horizontal scroll bar
+- Fixed: every change rebuilt the page and lost the scroll position
+- Security: values in CSV exports that a spreadsheet would run as a formula
+  are written as text
+- API: `POST /console/api/address-books/{guid}/peers/add` and `…/transfer`,
+  `?q=` on the logs, `current` in the list of sessions, `create` when saving a
+  sign-in provider (refuses a name that is taken)
+
 ## v0.2.2
 
 Updating from the console. Install this release once more with the install

@@ -294,6 +294,9 @@ func (s *Store) UserByToken(plain string) (*User, *Token, error) {
 	return u, t, nil
 }
 
+// TokenID is the public id of a session, as ListTokens reports it.
+func TokenID(plain string) string { return hashToken(plain)[:12] }
+
 // DeleteToken signs out one session by its secret.
 func (s *Store) DeleteToken(plain string) {
 	_, _ = s.db.Exec("DELETE FROM tokens WHERE hash = ?", hashToken(plain))

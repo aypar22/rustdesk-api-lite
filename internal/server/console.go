@@ -160,6 +160,8 @@ func (s *Server) consoleRoutes() {
 	m.HandleFunc("DELETE "+p+"/address-books/{guid}", s.authed(false, s.cBookDelete))
 	m.HandleFunc("PUT "+p+"/address-books/{guid}/peers", s.authed(false, s.cPeerPut))
 	m.HandleFunc("POST "+p+"/address-books/{guid}/peers/delete", s.authed(false, s.cPeerDelete))
+	m.HandleFunc("POST "+p+"/address-books/{guid}/peers/add", s.authed(false, s.cPeersAdd))
+	m.HandleFunc("POST "+p+"/address-books/{guid}/peers/transfer", s.authed(false, s.cPeersTransfer))
 	m.HandleFunc("PUT "+p+"/address-books/{guid}/tags", s.authed(false, s.cTagPut))
 	m.HandleFunc("POST "+p+"/address-books/{guid}/tags/delete", s.authed(false, s.cTagDelete))
 	m.HandleFunc("PUT "+p+"/address-books/{guid}/shares", s.authed(false, s.cSharesPut))
@@ -297,7 +299,7 @@ func (s *Server) handleConsoleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cOverview(c *consoleCtx) {
-	c.ok(map[string]any{"counts": s.st.Counts(), "client": s.clientConfig(c.r), "version": Version})
+	c.ok(map[string]any{"counts": s.st.Counts(), "client": s.clientConfig(c.r), "web_client": s.st.Setting(keyWebClient), "version": Version})
 }
 
 func (s *Server) cOwnPassword(c *consoleCtx) {
@@ -425,7 +427,11 @@ func (s *Server) cDeviceDelete(c *consoleCtx) {
 
 // book loads an address book and checks that the caller has at least rule `need`.
 func (s *Server) book(c *consoleCtx, need int) *store.AddressBook {
-	b, err := s.st.AB(c.r.PathValue("guid"), c.user.ID)
+	return s.bookByID(c, c.r.PathValue("guid"), need)
+}
+
+func (s *Server) bookByID(c *consoleCtx, guid string, need int) *store.AddressBook {
+	b, err := s.st.AB(guid, c.user.ID)
 	if c.err(err) {
 		return nil
 	}
@@ -637,6 +643,60 @@ func (s *Server) cPeerDelete(c *consoleCtx) {
 		return
 	}
 	c.done()
+}
+
+// cPeersAdd adds several entries at once. Entries whose id the address book
+// already holds are left as they are and reported back.
+func (s *Server) cPeersAdd(c *consoleCtx) {
+	b := s.book(c, store.RuleReadWrite)
+	if b == nil {
+		return
+	}
+	var in struct{ Peers []store.Peer }
+	if err := readJSON(c.w, c.r, &in, bodyLarge); err != nil {
+		c.fail(http.StatusBadRequest, err.Error())
+		return
+	}
+	added, skipped, err := s.st.AddPeers(b.GUID, in.Peers)
+	if c.err(err) {
+		return
+	}
+	c.ok(map[string]any{"added": added, "skipped": skipped})
+}
+
+// cPeersTransfer copies or moves entries to another address book. Moving takes
+// them out of this one, so it needs the right to change both.
+func (s *Server) cPeersTransfer(c *consoleCtx) {
+	var in struct {
+		IDs  []string `json:"ids"`
+		To   string   `json:"to"`
+		Move bool     `json:"move"`
+	}
+	if err := readJSON(c.w, c.r, &in, bodyLarge); err != nil {
+		c.fail(http.StatusBadRequest, err.Error())
+		return
+	}
+	need := store.RuleRead
+	if in.Move {
+		need = store.RuleReadWrite
+	}
+	from := s.book(c, need)
+	if from == nil {
+		return
+	}
+	to := s.bookByID(c, in.To, store.RuleReadWrite)
+	if to == nil {
+		return
+	}
+	if from.GUID == to.GUID {
+		c.fail(http.StatusBadRequest, "the entries are already in this address book")
+		return
+	}
+	done, skipped, err := s.st.TransferPeers(from, to, in.IDs, in.Move)
+	if c.err(err) {
+		return
+	}
+	c.ok(map[string]any{"done": done, "skipped": skipped})
 }
 
 func (s *Server) cTagPut(c *consoleCtx) {
@@ -1047,7 +1107,8 @@ func (s *Server) cSessions(c *consoleCtx) {
 	if c.err(err) {
 		return
 	}
-	c.ok(map[string]any{"sessions": ts})
+	// The console marks the session it runs in, so that nobody ends it by mistake.
+	c.ok(map[string]any{"sessions": ts, "current": store.TokenID(c.tok)})
 }
 
 func (s *Server) cSessionDelete(c *consoleCtx) {
@@ -1088,7 +1149,7 @@ func (s *Server) cLogLogins(c *consoleCtx) {
 	if c.user.IsAdmin {
 		scope = 0
 	}
-	rows, total, err := s.st.LoginLogs(scope, limit, offset)
+	rows, total, err := s.st.LoginLogs(scope, limit, offset, c.r.URL.Query().Get("q"))
 	if c.err(err) {
 		return
 	}
@@ -1097,7 +1158,7 @@ func (s *Server) cLogLogins(c *consoleCtx) {
 
 func (s *Server) cLogAlarms(c *consoleCtx) {
 	limit, offset := page(c.r)
-	rows, total, err := s.st.Alarms(limit, offset)
+	rows, total, err := s.st.Alarms(limit, offset, c.r.URL.Query().Get("q"))
 	if c.err(err) {
 		return
 	}
@@ -1118,7 +1179,7 @@ func page(r *http.Request) (limit, offset int) {
 
 func (s *Server) cLogConns(c *consoleCtx) {
 	limit, offset := page(c.r)
-	rows, total, err := s.st.ConnAudits(limit, offset)
+	rows, total, err := s.st.ConnAudits(limit, offset, c.r.URL.Query().Get("q"))
 	if c.err(err) {
 		return
 	}
@@ -1127,7 +1188,7 @@ func (s *Server) cLogConns(c *consoleCtx) {
 
 func (s *Server) cLogFiles(c *consoleCtx) {
 	limit, offset := page(c.r)
-	rows, total, err := s.st.FileAudits(limit, offset)
+	rows, total, err := s.st.FileAudits(limit, offset, c.r.URL.Query().Get("q"))
 	if c.err(err) {
 		return
 	}
@@ -1148,6 +1209,7 @@ func (s *Server) cSettings(c *consoleCtx) {
 		"public_url":    s.st.Setting(keyPublicURL),
 		"allow_presets": s.st.Setting(keyAllowPresets) == "1",
 		"online_lookup": s.st.Setting(keyOnlineLookup) != "0",
+		"web_client":    s.st.Setting(keyWebClient),
 		"log_days":      s.st.Setting(keyLogDays),
 		"idle_days":     s.st.Setting(keyIdleDays),
 		"hbbs_cmd":      s.cmdAddr("hbbs"),
@@ -1157,6 +1219,19 @@ func (s *Server) cSettings(c *consoleCtx) {
 		"oidc_callback": s.publicURL(c.r) + oidcCallbackPath,
 		"mail":          s.mailSettings(),
 	})
+}
+
+// validWebClient accepts an empty address or an https one that says where the device's id goes.
+// Browsers run a web client's code only on pages loaded over https, except on the machine itself.
+func validWebClient(v string) bool {
+	if v == "" {
+		return true
+	}
+	u, err := url.Parse(strings.NewReplacer("{", "", "}", "").Replace(v))
+	if err != nil || u.Host == "" || !strings.Contains(v, "{id}") {
+		return false
+	}
+	return u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"))
 }
 
 func strategyOptions(raw string) map[string]string {
@@ -1180,6 +1255,16 @@ func (s *Server) cSettingsPut(c *consoleCtx) {
 			if c.err(s.st.SetSetting(k, strings.TrimSpace(v))) {
 				return
 			}
+		}
+	}
+	if raw, ok := in["web_client"]; ok {
+		var v string
+		if json.Unmarshal(raw, &v) != nil || !validWebClient(strings.TrimSpace(v)) {
+			c.fail(http.StatusBadRequest, "the web client address must start with https:// and contain {id}")
+			return
+		}
+		if c.err(s.st.SetSetting(keyWebClient, strings.TrimSpace(v))) {
+			return
 		}
 	}
 	if raw, ok := in["allow_presets"]; ok {
@@ -1286,6 +1371,8 @@ func cleanDomains(raw string) ([]string, error) {
 	return out, nil
 }
 
+var providerName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+
 var domainName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 
 func (s *Server) cOIDCPut(c *consoleCtx) {
@@ -1298,6 +1385,8 @@ func (s *Server) cOIDCPut(c *consoleCtx) {
 		LinkByEmail    bool   `json:"link_by_email"`
 		AllowedDomains string `json:"allowed_domains"`
 		DefaultGroupID int64  `json:"default_group_id"`
+		// Create refuses a name that is taken, instead of replacing that provider.
+		Create bool
 	}
 	if !c.body(&in) {
 		return
@@ -1317,10 +1406,41 @@ func (s *Server) cOIDCPut(c *consoleCtx) {
 	if p.Scopes == "" && isGitHub(p) {
 		p.Scopes = "read:user user:email"
 	}
-	if c.err(s.st.SaveOIDCProvider(p)) {
+	old, err := s.st.OIDCProvider(p.Name)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		c.err(err)
 		return
 	}
-	s.oidc.forget(p.Name)
+	taken := func() {
+		writeJSON(c.w, http.StatusConflict, map[string]any{"error": "there is already a provider named " + p.Name, "exists": true})
+	}
+	switch {
+	case old == nil && !providerName.MatchString(p.Name):
+		c.fail(http.StatusBadRequest, "a provider's name is made of small letters, digits, - and _")
+		return
+	case old != nil && in.Create:
+		taken()
+		return
+	}
+	// A wrong address would otherwise show only when somebody tries to sign in. A known one
+	// is not asked again: the other settings can be changed while the provider is down.
+	if old == nil || old.Issuer != p.Issuer {
+		s.oidc.forget(p.Issuer)
+		if _, err := s.oidc.discover(p); err != nil {
+			writeJSON(c.w, http.StatusBadRequest, map[string]any{"error": err.Error(), "unreachable": true})
+			return
+		}
+	}
+	save := s.st.SaveOIDCProvider
+	if in.Create {
+		save = s.st.AddOIDCProvider
+	}
+	if err := save(p); errors.Is(err, store.ErrExists) {
+		taken()
+		return
+	} else if c.err(err) {
+		return
+	}
 	opts := []string{p.Issuer}
 	if p.AutoRegister {
 		opts = append(opts, "creates accounts")
@@ -1343,7 +1463,6 @@ func (s *Server) cOIDCDelete(c *consoleCtx) {
 	if c.err(s.st.DeleteOIDCProvider(name)) {
 		return
 	}
-	s.oidc.forget(name)
 	s.change(c, "provider.delete", name, "")
 	c.done()
 }

@@ -31,6 +31,7 @@ type oidcMeta struct {
 	fetched               time.Time
 }
 
+// oidcCache keeps the endpoints by issuer, so that a provider whose address changed never gets the old ones.
 type oidcCache struct {
 	mu sync.Mutex
 	m  map[string]*oidcMeta
@@ -38,9 +39,9 @@ type oidcCache struct {
 
 func newOIDCCache() *oidcCache { return &oidcCache{m: map[string]*oidcMeta{}} }
 
-func (c *oidcCache) forget(name string) {
+func (c *oidcCache) forget(issuer string) {
 	c.mu.Lock()
-	delete(c.m, name)
+	delete(c.m, issuer)
 	c.mu.Unlock()
 }
 
@@ -58,7 +59,7 @@ func (c *oidcCache) discover(p *store.OIDCProvider) (*oidcMeta, error) {
 			UserinfoEndpoint: "https://api.github.com/user"}, nil
 	}
 	c.mu.Lock()
-	m := c.m[p.Name]
+	m := c.m[p.Issuer]
 	c.mu.Unlock()
 	if m != nil && time.Since(m.fetched) < time.Hour {
 		return m, nil
@@ -74,7 +75,7 @@ func (c *oidcCache) discover(p *store.OIDCProvider) (*oidcMeta, error) {
 		return nil, errors.New("provider discovery returned an unusable document")
 	}
 	c.mu.Lock()
-	c.m[p.Name] = m
+	c.m[p.Issuer] = m
 	c.mu.Unlock()
 	return m, nil
 }

@@ -218,12 +218,13 @@ func (s *Store) ConnClosed(deviceID string, connID int64) error {
 	return err
 }
 
-// ConnAudits returns the most recent sessions plus the total count.
-func (s *Store) ConnAudits(limit, offset int) ([]*ConnAudit, int, error) {
+// ConnAudits returns the most recent sessions that match q ("" matches all) plus their total count.
+func (s *Store) ConnAudits(limit, offset int, q string) ([]*ConnAudit, int, error) {
+	where, args := logSearch(q, "a.device_id", "d.hostname", "a.peer_id", "a.peer_name", "a.ip", "a.note")
 	var total int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM audit_conn").Scan(&total)
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM audit_conn a LEFT JOIN devices d ON d.id = a.device_id"+where, args...).Scan(&total)
 	rows, err := s.db.Query(`SELECT a.rowid_, a.device_id, COALESCE(d.hostname, ''), a.conn_id, a.session_id, a.peer_id, a.peer_name, a.ip, a.conn_type, a.started_at, a.ended_at, a.note
-		FROM audit_conn a LEFT JOIN devices d ON d.id = a.device_id ORDER BY a.rowid_ DESC LIMIT ? OFFSET ?`, limit, offset)
+		FROM audit_conn a LEFT JOIN devices d ON d.id = a.device_id`+where+` ORDER BY a.rowid_ DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -243,6 +244,7 @@ func (s *Store) ConnAudits(limit, offset int) ([]*ConnAudit, int, error) {
 type FileAudit struct {
 	ID        int64  `json:"id"`
 	DeviceID  string `json:"device_id"`
+	Device    string `json:"device"`
 	PeerID    string `json:"peer_id"`
 	Direction int    `json:"direction"`
 	Path      string `json:"path"`
@@ -258,11 +260,13 @@ func (s *Store) AddFileAudit(a *FileAudit) error {
 	return err
 }
 
-// FileAudits returns the most recent file transfers plus the total count.
-func (s *Store) FileAudits(limit, offset int) ([]*FileAudit, int, error) {
+// FileAudits returns the most recent file transfers that match q ("" matches all) plus their total count.
+func (s *Store) FileAudits(limit, offset int, q string) ([]*FileAudit, int, error) {
+	where, args := logSearch(q, "a.device_id", "d.hostname", "a.peer_id", "a.path", "a.info")
 	var total int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM audit_file").Scan(&total)
-	rows, err := s.db.Query("SELECT rowid_, device_id, peer_id, direction, path, is_file, info, at FROM audit_file ORDER BY rowid_ DESC LIMIT ? OFFSET ?", limit, offset)
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM audit_file a LEFT JOIN devices d ON d.id = a.device_id"+where, args...).Scan(&total)
+	rows, err := s.db.Query(`SELECT a.rowid_, a.device_id, COALESCE(d.hostname, ''), a.peer_id, a.direction, a.path, a.is_file, a.info, a.at
+		FROM audit_file a LEFT JOIN devices d ON d.id = a.device_id`+where+` ORDER BY a.rowid_ DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -270,7 +274,7 @@ func (s *Store) FileAudits(limit, offset int) ([]*FileAudit, int, error) {
 	out := []*FileAudit{}
 	for rows.Next() {
 		a := &FileAudit{}
-		if err := rows.Scan(&a.ID, &a.DeviceID, &a.PeerID, &a.Direction, &a.Path, &a.IsFile, &a.Info, &a.At); err != nil {
+		if err := rows.Scan(&a.ID, &a.DeviceID, &a.Device, &a.PeerID, &a.Direction, &a.Path, &a.IsFile, &a.Info, &a.At); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, a)
@@ -333,19 +337,35 @@ func (s *Store) OIDCProvider(name string) (*OIDCProvider, error) {
 
 // SaveOIDCProvider inserts or updates a provider. An empty secret keeps the stored one.
 func (s *Store) SaveOIDCProvider(p *OIDCProvider) error {
+	_, err := s.putOIDCProvider(p, `UPDATE SET issuer = excluded.issuer, client_id = excluded.client_id,
+			client_secret = CASE WHEN excluded.client_secret <> '' THEN excluded.client_secret ELSE client_secret END,
+			scopes = excluded.scopes, auto_register = excluded.auto_register, link_by_email = excluded.link_by_email,
+			allowed_domains = excluded.allowed_domains, default_group_id = excluded.default_group_id`)
+	return err
+}
+
+// AddOIDCProvider inserts a provider; ErrExists when the name is taken.
+func (s *Store) AddOIDCProvider(p *OIDCProvider) error {
+	n, err := s.putOIDCProvider(p, "NOTHING")
+	if err == nil && n == 0 {
+		return ErrExists
+	}
+	return err
+}
+
+func (s *Store) putOIDCProvider(p *OIDCProvider, onConflict string) (int64, error) {
 	if p.Name == "" || p.Issuer == "" || p.ClientID == "" {
-		return errors.New("name, issuer and client id are required")
+		return 0, errors.New("name, issuer and client id are required")
 	}
 	if p.Scopes == "" {
 		p.Scopes = "openid email profile"
 	}
-	_, err := s.db.Exec(`INSERT INTO oidc_providers(`+providerCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(name) DO UPDATE SET issuer = excluded.issuer, client_id = excluded.client_id,
-			client_secret = CASE WHEN excluded.client_secret <> '' THEN excluded.client_secret ELSE client_secret END,
-			scopes = excluded.scopes, auto_register = excluded.auto_register, link_by_email = excluded.link_by_email,
-			allowed_domains = excluded.allowed_domains, default_group_id = excluded.default_group_id`,
+	res, err := s.db.Exec(`INSERT INTO oidc_providers(`+providerCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO `+onConflict,
 		p.Name, p.Issuer, p.ClientID, p.ClientSecret, p.Scopes, p.AutoRegister, p.LinkByEmail, p.AllowedDomains, p.DefaultGroupID)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // DeleteOIDCProvider removes a provider and the identities linked through it.
