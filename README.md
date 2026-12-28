@@ -72,7 +72,8 @@ An independent project, not affiliated with or endorsed by RustDesk
   share, provider or setting
 - Optional e-mail, to send the invite links
 - The administration commands of hbbs and hbbr (relay list, block lists,
-  bandwidth limits, …) from the console when they run on the same machine
+  bandwidth limits, …) in a terminal in the console, when they run on the
+  same machine
 - A command line for accounts, tokens, shares and settings
 - An install that asks no questions, for people, scripts and AI agents
 
@@ -124,7 +125,7 @@ curl -fsSL https://raw.githubusercontent.com/onatakduman/rustdesk-api-lite/main/
 
 ```
 status=installed
-version=v0.3.0
+version=v0.3.1
 url=http://127.0.0.1:21114
 health=http://127.0.0.1:21114/healthz
 service=rustdesk-api-lite
@@ -134,7 +135,7 @@ admin_password=…
 ```
 
 `status` is `installed`, `upgraded`, `uninstalled` or `failed`, and the exit
-code is non-zero on failure. `RDL_VERSION=v0.3.0` pins a release and
+code is non-zero on failure. `RDL_VERSION=v0.3.1` pins a release and
 `RDL_LISTEN` moves the port. [AGENTS.md](AGENTS.md) has the whole procedure
 for an agent, from picking the method to handing over the client configuration.
 
@@ -149,14 +150,14 @@ docker logs rustdesk-api-lite 2>&1 | grep 'First start'     # the admin password
 
 Every release is published as an image for x86-64 and ARM64, here on GitHub's
 registry and on Docker Hub as `iamonat/rustdesk-api-lite`. `latest` is the
-newest release; a tag such as `:v0.3.0` pins one. To upgrade, pull the image
+newest release; a tag such as `:v0.3.1` pins one. To upgrade, pull the image
 and create the container again; the data stays in the volume. The `RDL_*`
 settings below work as `-e` options.
 
 To build the image yourself instead:
 
 ```sh
-docker build -t rustdesk-api-lite https://github.com/onatakduman/rustdesk-api-lite.git#v0.3.0
+docker build -t rustdesk-api-lite https://github.com/onatakduman/rustdesk-api-lite.git#v0.3.1
 ```
 
 ### From a release archive
@@ -441,7 +442,7 @@ The console is plain HTML, CSS and JavaScript in `web/`, embedded into the
 binary. There is no build step.
 
 Releases follow [semantic versioning](https://semver.org). Pushing a tag such
-as `v0.3.0` builds the archives and publishes the release with the matching
+as `v0.3.1` builds the archives and publishes the release with the matching
 section of [CHANGELOG.md](CHANGELOG.md) as its notes.
 
 ## References

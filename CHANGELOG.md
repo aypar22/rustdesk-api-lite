@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.1
+
+- Server commands are a terminal now: answers stay on the screen, the arrow
+  keys bring back earlier commands, Tab completes one, and a list below says
+  what each command of hbbs and hbbr does. A command the server does not know
+  is named as such instead of answering nothing
+
 ## v0.3.0
 
 The console, gone over page by page: tables, menus, drag and drop.

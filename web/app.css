@@ -355,9 +355,34 @@ dialog .actions .back { margin-right: auto; }
 .pager { margin-top: 12px; justify-content: center; }
 .peer-art.mini { width: 34px; height: 34px; border-radius: 6px; padding: 0; flex: none; }
 .peer-art.mini svg { width: 20px; height: 20px; }
-.cmd-row { align-items: stretch; }
-.cmd-row select { width: auto; flex: none; }
-.cmd-out { margin: 12px 0 0; padding: 10px 12px; background: var(--hover); border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; }
+/* The terminal is dark in both themes. */
+.term { height: clamp(220px, 44dvh, 460px); overflow: auto; overscroll-behavior: contain; padding: 14px 16px; background: #14151a; color: #d9dbe1; line-height: 1.6; cursor: text; color-scheme: dark; }
+.term-cmd, .term-out, .term-err, .term-none { white-space: pre-wrap; overflow-wrap: anywhere; }
+.term-out, .term-err, .term-none { margin-bottom: 10px; }
+.term-cmd { color: #fff; }
+.term-err { color: #ff8a82; }
+.term-none { color: #9a9ca5; }
+.term-sign { color: #6db0ff; user-select: none; }
+.term-line { display: flex; align-items: baseline; gap: 1ch; }
+.term-line input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: #fff; line-height: inherit; caret-color: #6db0ff; }
+.term-line input:focus { box-shadow: none; }
+.panel:has(.term-line input:focus-visible) { border-color: var(--accent); }
+.term-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; }
+.term-foot > span { margin-right: auto; }
+.term-note { padding: 12px 16px; }
+.term-cmds button { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4px 20px; align-items: baseline; width: 100%; padding: 9px 16px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; cursor: pointer; font-size: 13px; }
+.term-cmds button:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+.term-cmds button:hover { background: var(--hover); }
+.term-cmds button:focus-visible { outline-offset: -2px; }
+.term-cmds b { display: inline-block; min-width: 4ch; color: var(--accent-text); }
+@media (max-width: 700px) {
+  .panel > header:has(.seg) { flex-wrap: wrap; }
+  .panel > header .seg { width: 100%; }
+  .panel > header .seg button { flex: 1 1 auto; padding: 7px 6px; }
+  .term-foot > span { display: none; }
+  .term-foot { justify-content: flex-end; }
+  .term-cmds button { grid-template-columns: minmax(0, 1fr); }
+}
 .wrap { word-break: break-all; white-space: normal; }
 dialog p + p { margin-top: 10px; }
 .hint { margin: -6px 0 12px 24px; font-size: 13px; }

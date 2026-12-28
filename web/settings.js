@@ -3,6 +3,7 @@ import { h, t, lang, setLang, dateFmt, setDateFmt, timeZone, setTimeZone, when, 
 import { sidePane, layout } from './list.js';
 import { providerList, providerLabel, providerLogo } from './providers.js';
 import { state, api, route, go, refresh, sideToggle, clientSetup } from './core.js';
+import { terminal } from './terminal.js';
 
 const panel = (title, body, ...head) => h('section', { class: 'panel' }, title && h('header', null, h('h2', null, title), head), body);
 const chip = on => h('span', { class: 'chip' + (on ? ' blue' : '') }, on ? t('On') : t('Off'));
@@ -99,13 +100,7 @@ const pages = {
     const list = providerList(cfg, grp.groups);
     return panel(t('Sign-in providers'), list.body, list.add);
   },
-  async commands() {
-    const out = h('pre', { class: 'mono cmd-out hide', role: 'status' });
-    const cmd = h('input', { type: 'text', name: 'cmd', class: 'mono grow', placeholder: 'h', 'aria-label': t('Command'), required: true, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
-    const run = async f => { out.classList.remove('hide'); try { out.textContent = (await api('POST', '/server-cmd', { target: f.get('target'), cmd: f.get('cmd') })).output || t('(no output)'); } catch (ex) { out.textContent = ex.message; } };
-    return panel(t('Server commands'), h('div', { class: 'pad' }, h('p', { class: 'muted' }, t('Type h to list the commands the server accepts. Works when hbbs and hbbr run on this machine.')), h('br'),
-      saveForm('row cmd-row', run, null, h('select', { name: 'target', 'aria-label': t('Server') }, h('option', { value: 'hbbs' }, t('ID server (hbbs)')), h('option', { value: 'hbbr' }, t('Relay server (hbbr)'))), cmd, submit(t('Run'), false)), out));
-  },
+  async commands() { return terminal(); },
   async updates() { return updatePanel(); },
   async account() {
     const me = state.user;
