@@ -66,8 +66,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .field > span { font-size: 13px; color: var(--muted); }
 .field small { color: var(--muted); }
 input[type=text], input[type=password], input[type=email], input[type=search], input[type=url], input[type=date], select, textarea {
-  width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 8px 10px;
+  width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 7px 10px;
 }
+/* The browser's own arrow sticks to the edge; this one keeps the distance the text has at the left. */
+select { appearance: none; padding-right: 30px; text-overflow: ellipsis; background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8f98' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 textarea { resize: vertical; min-height: 64px; }
 .check { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
@@ -283,7 +285,7 @@ td .chips { flex-wrap: nowrap; overflow: hidden; display: flex; }
 @container list (max-width: 530px) { .toolbar { flex-wrap: wrap; } .toolbar h1 { margin-right: auto; } .toolbar .search { max-width: none; flex-basis: 100%; order: 5; } }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -4px 0 12px; font-size: 13px; }
 .filters > .muted { margin-right: auto; }
-.filters select { width: auto; padding: 5px 8px; font-size: 13px; }
+.filters select { width: auto; padding: 5px 28px 5px 9px; font-size: 13px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel); flex: none; }
 .seg button { border: 0; background: none; padding: 5px 11px; font-size: 13px; cursor: pointer; color: var(--muted); }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -353,6 +355,7 @@ dialog .actions .back { margin-right: auto; }
 .pager { margin-top: 12px; justify-content: center; }
 .peer-art.mini { width: 34px; height: 34px; border-radius: 6px; padding: 0; flex: none; }
 .peer-art.mini svg { width: 20px; height: 20px; }
+.cmd-row { align-items: stretch; }
 .cmd-row select { width: auto; flex: none; }
 .cmd-out { margin: 12px 0 0; padding: 10px 12px; background: var(--hover); border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; }
 .wrap { word-break: break-all; white-space: normal; }
@@ -360,6 +363,7 @@ dialog p + p { margin-top: 10px; }
 .hint { margin: -6px 0 12px 24px; font-size: 13px; }
 .hint-box { background: var(--hover); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; font-size: 13px; }
 p + .copybox { margin-top: 8px; }
+p + .btn, p + .row { margin-top: 12px; }
 .copyline { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
 .copyline .muted { width: 104px; flex: none; }
 .copybox { display: flex; gap: 8px; align-items: center; background: var(--hover); border-radius: 6px; padding: 8px 10px; }

@@ -58,6 +58,8 @@ The console, gone over page by page: tables, menus, drag and drop.
 - Fixed: a failed action in a menu showed nothing, and messages were hidden
   behind open dialogs
 - Fixed: long addresses gave dialogs a horizontal scroll bar
+- Fixed: drop-down lists had their arrow at the very edge, and buttons, lists
+  and search boxes in one row differed in height
 - Fixed: every change rebuilt the page and lost the scroll position
 - Security: values in CSV exports that a spreadsheet would run as a formula
   are written as text
